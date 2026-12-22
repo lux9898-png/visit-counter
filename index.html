@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Счётчик посещений</title>
+<style>
+* { box-sizing:border-box }
+body {
+  margin:0; background:#0b0d0e; color:#f3f5ef; font-family:Arial,sans-serif;
+  min-height:100svh; display:grid; place-items:center;
+  background-image:radial-gradient(#242627 1px, transparent 1px);
+  background-size:20px 20px;
+}
+main { width:min(940px,92vw); margin:36px 0 }
+header, footer, button { display:flex; align-items:center; justify-content:space-between }
+header, .status { font: bold 13px ui-monospace,Consolas,monospace; letter-spacing:.09em; text-transform:uppercase }
+header { padding-bottom:22px; border-bottom:1px solid #414548 }
+.brand, .status { display:flex; gap:12px; align-items:center }
+.logo { display:block; width:32px; height:22px; transform:skew(-20deg);
+  background:repeating-linear-gradient(90deg,#c1ff49 0 8px,transparent 8px 12px); margin-left:4px }
+time { color:#b3b8bd; font-weight:normal }
+h1 { margin:clamp(34px,6vw,72px) 0 24px; font-size:clamp(26px,5vw,54px); letter-spacing:-.05em }
+#counter { display:flex; gap:clamp(3px,.9vw,10px); padding:clamp(6px,1.3vw,16px);
+  background:#080909; border:1px solid #33373b; border-radius:18px; box-shadow:0 12px 35px #0006 }
+.digit { position:relative; flex:1; min-width:0; padding:3% 2%;
+  background:linear-gradient(#292d30,#202326 49.8%,#191c1e 50%,#222628);
+  border-radius:clamp(4px,1vw,10px); box-shadow:inset 0 1px #ffffff18 }
+.digit::after { content:""; position:absolute; inset:50% 0 auto; height:2px; background:#090a0bd9 }
+.digit svg { width:100%; display:block; fill:#34393a }
+.on { fill:#c1ff49; filter:drop-shadow(0 0 3px #beff492e) }
+.pad .on { fill:#58605b; filter:none }
+footer { margin-top:32px; gap:24px; flex-wrap:wrap }
+.status { font-weight:normal; color:#ccc; font-size:12px }
+.status::before { content:""; width:8px; height:8px; border-radius:50%; background:#aaa }
+.online::before { background:#c1ff49; box-shadow:0 0 12px #c1ff4999 }
+button { padding:18px 22px; gap:36px; border:0; border-radius:7px; background:#c1ff49; color:#101509;
+  font:700 17px Arial,sans-serif; cursor:pointer }
+button:hover { background:#daff87 }
+button:active { transform:translateY(2px) }
+button:disabled { opacity:.65 }
+button span { font:26px/1 monospace }
+@media(max-width:600px) {
+  header { font-size:11px }
+  footer { margin-top:20px }
+  button { width:100% }
+  #counter { border-radius:10px }
+  .digit::after { height:1px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .changed { animation:flash .24s ease-out }
+  @keyframes flash { from { transform:translateY(-4px); filter:brightness(1.7) } }
+}
+</style>
+<main>
+  <header>
+    <div class="brand"><i class="logo"></i>Visit Counter</div>
+    <time></time>
+  </header>
+  <h1>Всего посещений</h1>
+  <div id="counter" role="status" aria-label="Загрузка"></div>
+  <footer>
+    <div class="status">Подключение…</div>
+    <button>Ещё одно посещение <span aria-hidden="true">+</span></button>
+  </footer>
+</main>
+<script>
+const board = document.querySelector('#counter')
+const statusText = document.querySelector('.status')
+const button = document.querySelector('button')
+const clock = document.querySelector('time')
+function tick() { clock.textContent = new Date().toLocaleTimeString('ru-RU') }
+tick()
+setInterval(tick, 1000)
+
+// Семь светящихся сегментов, как на электронных часах.
+const digits = ['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg']
+const positions = ['10 0','60 10','60 80','10 140','0 80','0 10','10 70']
+function display(value) {
+  const number = String(value).padStart(6,'0')
+  const panels = Array.from(number, (digit, i) => {
+    const panel = document.createElement('div')
+    const padding = i < number.length - String(value).length
+    panel.className = 'digit' + (padding ? ' pad' : '')
+    panel.dataset.digit = digit
+    if (board.children[i]?.dataset.digit !== digit) panel.classList.add('changed')
+    const segments = positions.map((point, index) => {
+      const active = digits[digit].includes('abcdefg'[index])
+      const vertical = [1,2,4,5].includes(index)
+      const shape = vertical ? 'M0 8L8 0L16 8V58L8 66L0 58Z' : 'M0 8L8 0H48L56 8L48 16H8Z'
+      return '<path class="' + (active ? 'on' : '') + '" transform="translate(' + point + ')" d="' + shape + '"/>'
+    })
+    panel.innerHTML = '<svg aria-hidden="true" viewBox="0 0 76 156">' + segments.join('') + '</svg>'
+    return panel
+  })
+  board.replaceChildren(...panels)
+  board.setAttribute('aria-label', 'Посещений: ' + value)
+}
+
+async function visit() {
+  button.disabled = true
+  try {
+    const response = await fetch('/', {headers:{Accept:'application/json'}, cache:'no-store', signal:AbortSignal.timeout(7000)})
+    if (!response.ok) throw new Error()
+    display((await response.json()).visits)
+    statusText.textContent = 'Сервис работает'
+    statusText.classList.add('online')
+  } catch {
+    statusText.textContent = 'Нет связи. Попробуйте ещё раз'
+    statusText.classList.remove('online')
+  } finally {
+    button.disabled = false
+  }
+}
+button.onclick = visit
+visit()
+</script>
+</html>
